@@ -31,14 +31,17 @@ const publicRootFiles = new Set([
   "app.js",
   "config.js",
   "threads_flexi_marble_schedule.json",
-  "status.json",
-  "story-runs.json",
   "threadsme-extension.zip",
   "favicon.ico",
   "manifest.webmanifest",
   "robots.txt",
   "service-worker.js",
 ]);
+
+// status.json dan story-runs.json ialah fail runtime sensitif (status operasi,
+// sejarah story). JANGAN sajikan secara statik tanpa auth — akses hanya melalui
+// endpoint API yang dilindungi (/api/system-data, /api/story-runs) di ai-server.mjs.
+const blockedRuntimeFiles = new Set(["status.json", "story-runs.json", "publish-log.json"]);
 
 function toPublicPath(filePath) {
   return path.relative(root, filePath).split(path.sep).join("/");
@@ -48,6 +51,7 @@ function isPublicPath(relativePath) {
   if (!relativePath || relativePath === ".") return false;
   const segments = relativePath.split("/");
   if (segments.some((segment) => !segment || segment.startsWith("."))) return false;
+  if (blockedRuntimeFiles.has(relativePath)) return false;
   return publicRootFiles.has(relativePath) || relativePath.startsWith("assets/");
 }
 

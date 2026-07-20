@@ -3336,7 +3336,7 @@ async function askDeepSeekPublisherPreflight({ number, post, localReport }) {
         authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "deepseek-v4-flash",
+        model: "deepseek-chat",
         messages: [
           {
             role: "system",
@@ -3358,7 +3358,6 @@ async function askDeepSeekPublisherPreflight({ number, post, localReport }) {
             ].join("\n"),
           },
         ],
-        thinking: { type: "disabled" },
         response_format: { type: "json_object" },
         temperature: 0.12,
         max_tokens: 1800,
@@ -3369,6 +3368,7 @@ async function askDeepSeekPublisherPreflight({ number, post, localReport }) {
 
     const raw = await response.text();
     if (!response.ok) {
+      console.error(`[ThreadsMe DeepSeek] publisher preflight ${response.status}: ${raw.slice(0, 180)}`);
       return {
         checked: false,
         allow: false,
@@ -3415,6 +3415,7 @@ async function askDeepSeekPublisherPreflight({ number, post, localReport }) {
       usage: data.usage || null,
     };
   } catch (error) {
+    console.error(`[ThreadsMe DeepSeek] publisher preflight error: ${error.message}`);
     return {
       checked: false,
       allow: false,
@@ -3865,9 +3866,8 @@ async function generateStory(input) {
         authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "deepseek-v4-flash",
+        model: "deepseek-chat",
         messages: prompt.messages,
-        thinking: { type: "disabled" },
         response_format: { type: "json_object" },
         temperature: 0.85,
         max_tokens: 12000,
@@ -3877,6 +3877,7 @@ async function generateStory(input) {
 
     const raw = await response.text();
     if (!response.ok) {
+      console.error(`[ThreadsMe DeepSeek] story API ${response.status}: ${raw.slice(0, 300)}`);
       throw new Error(`DeepSeek API error ${response.status}: ${raw.slice(0, 300)}`);
     }
 
@@ -3891,6 +3892,7 @@ async function generateStory(input) {
       fallback: false,
     };
   } catch (error) {
+    console.error(`[ThreadsMe DeepSeek] story generation gagal: ${error.message}`);
     return {
       versions: buildFallbackStories(input, affiliateLink),
       usage: { provider: "local_fallback", reason: "deepseek_failed", error: error.message },
@@ -5436,7 +5438,7 @@ async function askDeepSeekProductIntel(input, baseIntel) {
         authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "deepseek-v4-flash",
+        model: "deepseek-chat",
         messages: [
           {
             role: "system",
@@ -5460,7 +5462,6 @@ async function askDeepSeekProductIntel(input, baseIntel) {
             ].join("\n"),
           },
         ],
-        thinking: { type: "disabled" },
         response_format: { type: "json_object" },
         temperature: 0.15,
         max_tokens: 1400,
@@ -5471,6 +5472,7 @@ async function askDeepSeekProductIntel(input, baseIntel) {
 
     const raw = await response.text();
     if (!response.ok) {
+      console.error(`[ThreadsMe DeepSeek] product intel ${response.status}: ${raw.slice(0, 180)}`);
       return {
         warnings: [`DeepSeek product intel gagal ${response.status}: ${raw.slice(0, 180)}`],
         confidence: 0,
@@ -5497,6 +5499,7 @@ async function askDeepSeekProductIntel(input, baseIntel) {
       warnings: [],
     };
   } catch (error) {
+    console.error(`[ThreadsMe DeepSeek] product intel error: ${error.message}`);
     return {
       warnings: [`DeepSeek product intel error: ${error.message}`],
       confidence: 0,
@@ -6450,7 +6453,7 @@ const server = createServer(async (req, res) => {
         authRequired,
         authenticated,
         hasKey: authenticated ? hasKey : undefined,
-        model: "deepseek-v4-flash",
+        model: "deepseek-chat",
         hasShopeeCookie: authenticated ? Boolean(await getShopeeCookie()) : undefined,
       });
       return;
@@ -6526,7 +6529,7 @@ const server = createServer(async (req, res) => {
       sendJson(res, 200, {
         ok: true,
         runtimeRoot,
-        deepseek: { hasKey, model: "deepseek-v4-flash" },
+        deepseek: { hasKey, model: "deepseek-chat" },
         shopee: { hasCookie: hasShopeeCookie, productIntelCache },
         queue: {
           totalPosts: Array.isArray(scheduleData.posts) ? scheduleData.posts.length : 0,
