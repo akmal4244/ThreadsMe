@@ -18,8 +18,6 @@ const state = {
   automationSummary: null,
   automationOnline: false,
   automationHealth: null,
-  automationControl: { enabled: true, status: "running", label: "Autopilot aktif", detail: "", logs: [] },
-  automationLogs: [],
   autoAudit: { summary: null, actions: [] },
   productAudit: { summary: null, items: [] },
   productIntel: null,
@@ -240,6 +238,7 @@ const els = {
   authSubmitButton: document.querySelector("#authSubmitButton"),
   authStatus: document.querySelector("#authStatus"),
   logoutButton: document.querySelector("#logoutButton"),
+  headerViewTitle: document.querySelector("#headerViewTitle"),
   logoutConfirmModal: document.querySelector("#logoutConfirmModal"),
   cancelLogoutButton: document.querySelector("#cancelLogoutButton"),
   confirmLogoutButton: document.querySelector("#confirmLogoutButton"),
@@ -254,18 +253,6 @@ const els = {
   dashboardPublisherNote: document.querySelector("#dashboardPublisherNote"),
   automationHealthGrid: document.querySelector("#automationHealthGrid"),
   healthLastSync: document.querySelector("#healthLastSync"),
-  automationControlBadge: document.querySelector("#automationControlBadge"),
-  automationControlStatus: document.querySelector("#automationControlStatus"),
-  automationControlDetail: document.querySelector("#automationControlDetail"),
-  automationControlMeta: document.querySelector("#automationControlMeta"),
-  automationControlLogList: document.querySelector("#automationControlLogList"),
-  startAutomationButton: document.querySelector("#startAutomationButton"),
-  stopAutomationButton: document.querySelector("#stopAutomationButton"),
-  publisherAutomationBadge: document.querySelector("#publisherAutomationBadge"),
-  publisherAutomationStatus: document.querySelector("#publisherAutomationStatus"),
-  publisherAutomationMeta: document.querySelector("#publisherAutomationMeta"),
-  publisherStartAutomationButton: document.querySelector("#publisherStartAutomationButton"),
-  publisherStopAutomationButton: document.querySelector("#publisherStopAutomationButton"),
   actionCenterBadge: document.querySelector("#actionCenterBadge"),
   actionPageBadge: document.querySelector("#actionPageBadge"),
   actionPageNote: document.querySelector("#actionPageNote"),
@@ -384,12 +371,11 @@ function parseSlot(slot) {
   const [datePart, timePart] = slot.split(" ");
   const [year, month, day] = datePart.split("-").map(Number);
   const [hour, minute] = timePart.split(":").map(Number);
-  return new Date(Date.UTC(year, month - 1, day, hour - 8, minute));
+  return new Date(year, month - 1, day, hour, minute);
 }
 
 function formatSlot(slot) {
   return parseSlot(slot).toLocaleString("ms-MY", {
-    timeZone: "Asia/Kuala_Lumpur",
     weekday: "short",
     day: "2-digit",
     month: "short",
@@ -455,19 +441,22 @@ function applyStatusData(statusData = {}) {
   if (statusData.publisher) {
     state.publisher.config = statusData.publisher;
   }
-  if (statusData.automationControl) {
-    state.automationControl = {
-      ...state.automationControl,
-      ...statusData.automationControl,
-      enabled: statusData.automationControl.enabled !== false && statusData.automationMode !== false,
-    };
-  } else if (typeof statusData.automationMode === "boolean") {
-    state.automationControl = {
-      ...state.automationControl,
-      enabled: statusData.automationMode,
-      status: statusData.automationMode ? "running" : "stopped",
-      label: statusData.automationMode ? "Autopilot aktif" : "Autopilot dihentikan",
-    };
+}
+
+const AUTH_STATUS_INITIAL_TEXT = "Menyemak status keselamatan";
+const SSO_ERROR_MESSAGES = {
+  gagal: "Log masuk LoginMe gagal atau tamat tempoh. Sila cuba semula.",
+  noakses: "Akaun LoginMe ini tiada akses ke ThreadsMe.",
+  ralat: "LoginMe tidak dapat dihubungi. Cuba semula sebentar lagi.",
+  tiadakonfig: "SSO LoginMe belum dikonfigurasi pada server.",
+};
+
+function ssoErrorMessage() {
+  try {
+    const code = new URLSearchParams(window.location.search).get("sso");
+    return code ? SSO_ERROR_MESSAGES[code] || "" : "";
+  } catch {
+    return "";
   }
 }
 
@@ -475,24 +464,27 @@ function readRememberedAuth() {
   try {
     const raw = window.localStorage.getItem(AUTH_REMEMBER_STORAGE_KEY);
     const data = raw ? JSON.parse(raw) : {};
+    if (data.password) {
+      // Migrasi keselamatan: kata laluan tidak lagi disimpan dalam browser.
+      if (data.remember) saveRememberedAuth(data.username);
+      else clearRememberedAuth();
+    }
     return {
       remember: Boolean(data.remember),
       username: String(data.username || ""),
-      password: String(data.password || ""),
     };
   } catch {
-    return { remember: false, username: "", password: "" };
+    return { remember: false, username: "" };
   }
 }
 
-function saveRememberedAuth(username, password) {
+function saveRememberedAuth(username) {
   try {
     window.localStorage.setItem(
       AUTH_REMEMBER_STORAGE_KEY,
       JSON.stringify({
         remember: true,
         username: String(username || ""),
-        password: String(password || ""),
         updatedAt: new Date().toISOString(),
       }),
     );
@@ -539,7 +531,7 @@ function hydrateRememberedAuthFields() {
   if (els.adminRememberMe) els.adminRememberMe.checked = remembered.remember;
   if (remembered.remember) {
     if (els.adminUsername) els.adminUsername.value = remembered.username;
-    if (els.adminPassword) els.adminPassword.value = remembered.password;
+    if (els.adminPassword) els.adminPassword.value = "";
     return;
   }
   clearAuthCredentialFields();
@@ -557,6 +549,10 @@ function renderAuthGate() {
   }
   if (!needsGate) return;
   const setup = Boolean(auth.setupRequired);
+  if (els.authStatus && els.authStatus.textContent.trim() === AUTH_STATUS_INITIAL_TEXT) {
+    els.authStatus.textContent =
+      ssoErrorMessage() || (setup ? "Sila tetapkan akaun admin pertama." : "Belum log masuk. Guna LoginMe atau username admin.");
+  }
   if (els.authTitle) els.authTitle.textContent = setup ? "Setup Admin ThreadsMe" : "Login ThreadsMe";
   if (els.authHelp) {
     els.authHelp.textContent = setup
@@ -566,6 +562,7 @@ function renderAuthGate() {
   if (els.authSubmitButton) els.authSubmitButton.textContent = setup ? "Setup & masuk" : "Masuk";
   if (els.adminPassword) {
     els.adminPassword.autocomplete = setup ? "new-password" : "current-password";
+    els.adminPassword.placeholder = setup ? "Minimum 10 aksara" : "Masukkan kata laluan admin";
   }
   hydrateRememberedAuthFields();
 }
@@ -629,7 +626,7 @@ async function submitAuth() {
     writeStoredSessionToken(state.auth.sessionToken);
     setLocalAuthLocked(false);
     if (remember) {
-      saveRememberedAuth(username, password);
+      saveRememberedAuth(username);
     } else {
       clearRememberedAuth();
       clearAuthCredentialFields();
@@ -675,7 +672,8 @@ function requestLogoutConfirmation() {
 async function performLogout() {
   closeLogoutConfirm();
   try {
-    await apiFetch("/api/auth/logout", { method: "POST", cache: "no-store" });
+    const _r = await apiFetch("/api/auth/logout", { method: "POST", cache: "no-store" });
+    try { const _d = await _r.clone().json(); if (_d && _d.redirect) { window.location.href = _d.redirect; return; } } catch {}
   } catch {
     // Logout should still clear the UI state even if the server is temporarily unavailable.
   }
@@ -741,10 +739,6 @@ async function syncAutomationStatus() {
       };
     }
     state.automationSummary = data.summary || null;
-    if (data.control) {
-      state.automationControl = { ...state.automationControl, ...data.control };
-      state.automationLogs = Array.isArray(data.control.logs) ? data.control.logs : state.automationLogs;
-    }
     state.automationOnline = true;
     return true;
   } catch {
@@ -822,14 +816,6 @@ async function loadAutomationHealth() {
     if (!response.ok || !data.ok) throw new Error(data.error || "Automation health gagal");
     state.automationHealth = data;
     if (data.extension) state.extensionBridge.config = data.extension;
-    if (data.automationControl) {
-      state.automationControl = { ...state.automationControl, ...data.automationControl };
-    }
-    state.automationLogs = Array.isArray(data.automationLogs)
-      ? data.automationLogs
-      : Array.isArray(data.automationControl?.logs)
-        ? data.automationControl.logs
-        : state.automationLogs;
   } catch (error) {
     state.automationHealth = { ok: false, error: error.message };
   }
@@ -1084,7 +1070,7 @@ function makePostCard(label, text) {
   article.className = "thread-post";
   const length = text.length;
   const header = document.createElement("header");
-  header.append(makeTextElement("strong", "", label), makeTextElement("span", "", `${length}/300 | target 170-260`));
+  header.append(makeTextElement("strong", "", label), makeTextElement("span", "", `${length}/300 | target 250-295`));
   const copy = document.createElement("p");
   copy.textContent = text;
   article.append(header, copy);
@@ -1102,7 +1088,7 @@ function renderPreview() {
   els.previewBadge.className = `badge ${status}`;
   els.previewSlot.textContent = formatSlot(post.slot);
   els.previewTimezone.textContent = state.timezone;
-  els.previewLengths.textContent = `${lengths.join(" / ")} | target 170-260`;
+  els.previewLengths.textContent = `${lengths.join(" / ")} | target 250-295`;
   els.previewStatusText.textContent = statusDetail(status);
   const affiliateUrl = post.affiliateLink || state.affiliateLink;
   if (affiliateUrl) {
@@ -1350,84 +1336,6 @@ function renderUnblockAdvice() {
   els.unblockSummary.textContent = "ThreadsMe tidak jumpa slot scheduled masa depan untuk dikitar secara automatik. Semak status queue atau tambah jadual baharu.";
 }
 
-function renderAutomationControl() {
-  if (!els.automationControlStatus) return;
-  const control = state.automationControl || {};
-  const enabled = control.enabled !== false && control.status !== "stopped";
-  const health = state.automationHealth || {};
-  const queue = health.queue || {};
-  const extension = health.extension || state.extensionBridge.config || {};
-  const logs = Array.isArray(state.automationLogs) ? state.automationLogs : [];
-  const pending = queue.pending ?? state.scheduled.length;
-  const blocked = queue.blocked ?? state.remaining.length + state.prepared.length;
-  const nativeCount = extension.lastNativeScheduledCount ?? state.scheduled.length;
-  const detailText = control.detail || (enabled
-    ? "ThreadsMe memantau flow autopilot setiap 60 saat."
-    : "Tekan Mula automation untuk sambung semula flow autopilot.");
-  const syncText = control.lastRunAt || health.queue?.lastAutomationAt || "Belum ada sync";
-  const metaText = `Pending ${pending}/${THREADS_SCHEDULE_LIMIT} | Native ${nativeCount}/${THREADS_SCHEDULE_LIMIT} | Blocked ${blocked} | Sync ${syncText}`;
-  const statusText = enabled ? "Automation sedang berjalan" : "Automation dihentikan";
-  const badgeText = enabled ? "Autopilot ON" : "Autopilot OFF";
-  const badgeClass = enabled ? "badge ready" : "badge warn";
-
-  if (els.automationControlBadge) {
-    els.automationControlBadge.textContent = badgeText;
-    els.automationControlBadge.className = badgeClass;
-  }
-  els.automationControlStatus.textContent = statusText;
-  els.automationControlDetail.textContent = detailText;
-  if (els.automationControlMeta) {
-    els.automationControlMeta.textContent = metaText;
-  }
-  if (els.publisherAutomationBadge) {
-    els.publisherAutomationBadge.textContent = badgeText;
-    els.publisherAutomationBadge.className = badgeClass;
-  }
-  if (els.publisherAutomationStatus) {
-    els.publisherAutomationStatus.textContent = statusText;
-  }
-  if (els.publisherAutomationMeta) {
-    els.publisherAutomationMeta.textContent = metaText;
-  }
-
-  [els.startAutomationButton, els.publisherStartAutomationButton].filter(Boolean).forEach((button) => {
-    button.disabled = enabled;
-    button.setAttribute("aria-pressed", enabled ? "true" : "false");
-  });
-  [els.stopAutomationButton, els.publisherStopAutomationButton].filter(Boolean).forEach((button) => {
-    button.disabled = !enabled;
-    button.setAttribute("aria-pressed", enabled ? "false" : "true");
-  });
-
-  if (!els.automationControlLogList) return;
-  const visibleLogs = logs.slice(0, 8);
-  if (!visibleLogs.length) {
-    els.automationControlLogList.replaceChildren(
-      makeEmptyState("Belum ada log automation", "Tekan Mula automation atau tunggu sync server untuk rekod log baharu."),
-    );
-    return;
-  }
-  els.automationControlLogList.replaceChildren(
-    ...visibleLogs.map((entry) => {
-      const item = document.createElement("article");
-      item.className = "automation-log-item";
-      const title = entry.message || String(entry.event || "Automation").replace(/_/g, " ");
-      const detailParts = [
-        entry.systemStatus,
-        Number.isFinite(Number(entry.pending)) ? `Pending ${entry.pending}` : "",
-        Number.isFinite(Number(entry.blocked)) ? `Blocked ${entry.blocked}` : "",
-        entry.publisher ? `Publisher ${entry.publisher}` : "",
-      ].filter(Boolean);
-      item.append(
-        makeTextElement("strong", "", title),
-        makeTextElement("span", "", entry.malaysiaTime || entry.ts || ""),
-        makeTextElement("small", "", detailParts.join(" | ") || "Log automation direkod."),
-      );
-      return item;
-    }),
-  );
-}
-
 function renderAutomationHealth() {
   if (!els.automationHealthGrid) return;
   const health = state.automationHealth || {};
@@ -1437,19 +1345,11 @@ function renderAutomationHealth() {
   const audit = health.audit || state.productAudit.summary || {};
   const autoAudit = health.autoAudit || state.autoAudit.summary || {};
   const extension = health.extension || state.extensionBridge.config || {};
-  const control = state.automationControl || health.automationControl || {};
-  const automationEnabled = control.enabled !== false && control.status !== "stopped";
   const extensionOnline =
     Boolean(extension.lastSyncAt) &&
     Boolean(extension.threadsConnected) &&
     (extension.lastNativeScheduledCount || 0) >= Math.min(extension.targetScheduledCount || THREADS_SCHEDULE_LIMIT, THREADS_SCHEDULE_LIMIT);
   const cards = [
-    {
-      label: "Autopilot",
-      value: automationEnabled ? "Berjalan" : "Dihenti",
-      detail: control.lastChangedAt ? `Status berubah ${control.lastChangedAt}` : "Kawalan mula/henti tersedia",
-      tone: automationEnabled ? "good" : "warn",
-    },
     {
       label: "AI Server",
       value: health.ok === false ? "Offline" : state.automationOnline ? "Online" : "Semak",
@@ -1620,8 +1520,6 @@ function buildAutopilotFlowItems() {
   const publisher = health.publisher || state.publisher.config || {};
   const preflight = health.publisherPreflight || state.publisher.preflight || {};
   const extension = health.extension || state.extensionBridge.config || {};
-  const control = state.automationControl || {};
-  const automationEnabled = control.enabled !== false && control.status !== "stopped";
   const deepseekReady = Boolean(health.deepseek?.hasKey || state.aiHealth.hasKey);
   const pending = queue.pending ?? state.scheduled.length;
   const limit = queue.limit || THREADS_SCHEDULE_LIMIT;
@@ -1632,15 +1530,6 @@ function buildAutopilotFlowItems() {
   const preflightDeepSeek = preflight.enabled === false ? false : preflight.aiEnabled !== false;
 
   return [
-    {
-      step: "00",
-      title: "Autopilot utama",
-      detail: automationEnabled
-        ? "Mula automation aktif. ThreadsMe akan ulang semak flow setiap 60 saat dan rekod log automatik."
-        : "Automation sedang dihentikan. Queue tidak diubah dan publisher tidak berjalan sehingga Akmal tekan Mula automation.",
-      status: automationEnabled ? "passed" : "review",
-      badge: automationEnabled ? "ON" : "OFF",
-    },
     {
       step: "01",
       title: "Product Intel + DeepSeek",
@@ -2253,9 +2142,13 @@ function renderGeneratedStatus() {
     return;
   }
 
-  const rows = versions
-    .slice()
-    .reverse()
+  const pageSize = 10;
+  const ordered = versions.slice().reverse();
+  const totalPages = Math.max(1, Math.ceil(ordered.length / pageSize));
+  state.generatedPage = Math.min(Math.max(1, Number(state.generatedPage) || 1), totalPages);
+  const pageStart = (state.generatedPage - 1) * pageSize;
+  const rows = ordered
+    .slice(pageStart, pageStart + pageSize)
     .map((version) => {
       const row = document.createElement("div");
       const status = version.status || "pending";
@@ -2269,15 +2162,16 @@ function renderGeneratedStatus() {
         makeTextElement("span", "generated-meta", `${version.createdAt} - ${version.postsPerDay} posting/hari${scheduleText}`),
       );
       const statusBadge = makeStatusBadge(generatedStatusClass(status), generatedStatusLabel(status));
-      const linkSlot = document.createElement(version.affiliateLink ? "a" : "span");
-      if (version.affiliateLink) {
-        linkSlot.href = version.affiliateLink;
+      const safeAffiliateLink = /^https?:\/\//i.test(String(version.affiliateLink || "")) ? version.affiliateLink : "";
+      const linkSlot = document.createElement(safeAffiliateLink ? "a" : "span");
+      if (safeAffiliateLink) {
+        linkSlot.href = safeAffiliateLink;
         linkSlot.target = "_blank";
         linkSlot.rel = "noreferrer";
       } else {
         linkSlot.className = "disabled-link";
       }
-      linkSlot.textContent = version.affiliateLink ? "Pautan affiliate" : "Tiada pautan affiliate";
+      linkSlot.textContent = safeAffiliateLink ? "Pautan affiliate" : "Tiada pautan affiliate";
       const actions = makeTextElement("span", "generated-actions", "");
       const openButton = document.createElement("button");
       openButton.type = "button";
@@ -2322,6 +2216,48 @@ function renderGeneratedStatus() {
       return row;
     });
   els.generatedStatusList.replaceChildren(...rows);
+  renderGeneratedPager(ordered.length, totalPages, pageStart, rows.length);
+}
+
+function renderGeneratedPager(total, totalPages, pageStart, shown) {
+  let pager = document.querySelector("#generatedStatusPager");
+  if (!pager) {
+    pager = document.createElement("nav");
+    pager.id = "generatedStatusPager";
+    pager.className = "list-pager";
+    pager.setAttribute("aria-label", "Halaman output story");
+    els.generatedStatusList.after(pager);
+  }
+  if (totalPages <= 1) {
+    pager.hidden = true;
+    return;
+  }
+  pager.hidden = false;
+  const makePagerButton = (label, page, disabled) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pager-button";
+    button.textContent = label;
+    button.disabled = disabled;
+    button.addEventListener("click", () => {
+      state.generatedPage = page;
+      renderGeneratedStatus();
+      els.generatedStatusList.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return button;
+  };
+  const info = makeTextElement(
+    "span",
+    "list-pager-info",
+    `${pageStart + 1}–${pageStart + shown} daripada ${total} · Halaman ${state.generatedPage}/${totalPages}`,
+  );
+  pager.replaceChildren(
+    makePagerButton("Pertama", 1, state.generatedPage === 1),
+    makePagerButton("Sebelum", state.generatedPage - 1, state.generatedPage === 1),
+    info,
+    makePagerButton("Seterusnya", state.generatedPage + 1, state.generatedPage === totalPages),
+    makePagerButton("Terakhir", totalPages, state.generatedPage === totalPages),
+  );
 }
 
 function showPreviewImage(src, label) {
@@ -2499,6 +2435,10 @@ function bindStoryGenerator() {
   });
 
   els.generateStoryButton.addEventListener("click", async () => {
+    // Kunci in-flight: elak klik berganda cipta story & jadual dua kali.
+    if (state.generateBusy) return;
+    state.generateBusy = true;
+    els.generateStoryButton.disabled = true;
     let productTitle = els.productTitle.value.trim();
     let productCategory = els.productCategory.value.trim();
     const sourceText = els.storyInput.value.trim();
@@ -2514,6 +2454,8 @@ function bindStoryGenerator() {
           "Autopilot guard: ThreadsMe belum cukup yakin tentang produk daripada link/gambar. Siri tidak dijadualkan supaya story tidak lari daripada produk sebenar. Gunakan Edit hanya kalau Akmal mahu override.";
         setAiStatus("Autopilot guard aktif", "warn");
         showToast("Story ditahan", "Produk belum cukup yakin. ThreadsMe tidak jadualkan untuk elak story lari.", "warn");
+        state.generateBusy = false;
+        els.generateStoryButton.disabled = false;
         return;
       }
     }
@@ -2576,6 +2518,7 @@ function bindStoryGenerator() {
       setAiStatus(offline ? "Server AI offline" : "Jana gagal", "warn");
       showErrorToast(error, offline ? "Server AI offline" : "Jana story gagal");
     } finally {
+      state.generateBusy = false;
       els.generateStoryButton.disabled = false;
       els.generateStoryButton.removeAttribute("aria-busy");
       els.generateStoryButton.textContent = "Auto cipta & jadualkan";
@@ -2983,51 +2926,6 @@ async function runAutoAuditNow(sourceButton) {
   }
 }
 
-async function setAutomationControl(action) {
-  const isStart = action === "start";
-  const buttons = [
-    els.startAutomationButton,
-    els.stopAutomationButton,
-    els.publisherStartAutomationButton,
-    els.publisherStopAutomationButton,
-  ].filter(Boolean);
-  buttons.forEach((button) => {
-    button.disabled = true;
-    button.setAttribute("aria-busy", "true");
-  });
-  try {
-    const response = await apiFetch("/api/automation-control", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      cache: "no-store",
-      body: JSON.stringify({ action }),
-    });
-    const data = await response.json();
-    if (!response.ok || !data.ok) throw new Error(data.error || "Kawalan automation gagal");
-    applyStatusData(data.status || {});
-    state.automationSummary = data.summary || state.automationSummary;
-    if (data.control) {
-      state.automationControl = { ...state.automationControl, ...data.control };
-      state.automationLogs = Array.isArray(data.control.logs) ? data.control.logs : state.automationLogs;
-    }
-    if (data.publisher) state.publisher.config = { ...(state.publisher.config || {}), lastResult: data.publisher };
-    await loadAutomationHealth();
-    render();
-    showToast(
-      isStart ? "Automation dimulakan" : "Automation dihentikan",
-      isStart
-        ? "ThreadsMe akan jalan autopilot, sync status, audit produk dan queue secara automatik."
-        : "Autopilot dihentikan. Sistem kekal online tetapi tidak ubah queue/publisher.",
-      isStart ? "success" : "warn",
-    );
-  } finally {
-    buttons.forEach((button) => {
-      button.removeAttribute("aria-busy");
-    });
-    renderAutomationControl();
-  }
-}
-
 function bindAuditControls() {
   if (!els.auditSaveMetadataButton) return;
   els.auditSaveMetadataButton.addEventListener("click", () => {
@@ -3064,30 +2962,6 @@ function bindAuditControls() {
   });
   els.downloadBackupButton?.addEventListener("click", () => {
     downloadRuntimeBackup();
-  });
-  els.startAutomationButton?.addEventListener("click", () => {
-    setAutomationControl("start").catch((error) => {
-      showErrorToast(error, "Mula automation gagal");
-      renderAutomationControl();
-    });
-  });
-  els.stopAutomationButton?.addEventListener("click", () => {
-    setAutomationControl("stop").catch((error) => {
-      showErrorToast(error, "Henti automation gagal");
-      renderAutomationControl();
-    });
-  });
-  els.publisherStartAutomationButton?.addEventListener("click", () => {
-    setAutomationControl("start").catch((error) => {
-      showErrorToast(error, "Mula automation gagal");
-      renderAutomationControl();
-    });
-  });
-  els.publisherStopAutomationButton?.addEventListener("click", () => {
-    setAutomationControl("stop").catch((error) => {
-      showErrorToast(error, "Henti automation gagal");
-      renderAutomationControl();
-    });
   });
 }
 
@@ -3152,6 +3026,16 @@ function bindActions() {
   });
 }
 
+// Menu mendatar (telefon): pastikan item aktif kelihatan tanpa menggerakkan scroll menegak halaman.
+function revealActiveNavItem(button) {
+  const nav = button.closest(".side-nav");
+  if (!nav || nav.scrollWidth <= nav.clientWidth + 1) return;
+  const navRect = nav.getBoundingClientRect();
+  const buttonRect = button.getBoundingClientRect();
+  const target = nav.scrollLeft + (buttonRect.left - navRect.left) - (nav.clientWidth - buttonRect.width) / 2;
+  nav.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+}
+
 function showView(viewName) {
   els.pagePanels.forEach((panel) => {
     const isActive = panel.dataset.view === viewName;
@@ -3168,6 +3052,10 @@ function showView(viewName) {
     const isActive = button.dataset.viewTarget === viewName;
     button.classList.toggle("active", isActive);
     button.setAttribute("aria-current", isActive ? "page" : "false");
+    if (isActive && els.headerViewTitle) {
+      els.headerViewTitle.textContent = button.querySelector("strong")?.textContent || "";
+    }
+    if (isActive) revealActiveNavItem(button);
   });
 
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3201,7 +3089,6 @@ function render() {
   renderPreview();
   renderStatusTable();
   renderUnblockAdvice();
-  renderAutomationControl();
   renderAutomationHealth();
   renderActionCenter();
   renderProductAudit();

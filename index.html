@@ -2,13 +2,13 @@
 <html lang="ms" data-mode="light" data-theme="kumo">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" /><style>html{touch-action:pan-x pan-y}</style>
     <title>ThreadsMe</title>
     <meta
       name="description"
       content="ThreadsMe untuk jana story affiliate, bina jadual Threads, dan pantau status posting automatik."
     />
-    <meta name="theme-color" content="#f5f6f2" />
+    <meta name="theme-color" content="#F8FAFC" />
     <meta property="og:title" content="ThreadsMe" />
     <meta
       property="og:description"
@@ -16,7 +16,11 @@
     />
     <meta property="og:type" content="website" />
     <link rel="icon" href="./assets/threadsme-favicon.svg?v=4" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=26" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" referrerpolicy="no-referrer" />
+    <link rel="stylesheet" href="./styles.css?v=36" />
   </head>
   <body>
     <a class="skip-link" href="#mainContent">Langkau ke kandungan utama</a>
@@ -41,9 +45,11 @@
         </label>
         <label class="check-row">
           <input id="adminRememberMe" type="checkbox" />
-          <span>Ingat saya</span>
+          <span>Ingat username</span>
         </label>
         <button id="authSubmitButton" type="button">Masuk</button>
+        <div style="display:flex;align-items:center;gap:12px;margin:4px 0;color:#9aa5b1;font-size:13px;"><span style="flex:1;height:1px;background:rgba(255,255,255,.2);"></span>ATAU<span style="flex:1;height:1px;background:rgba(255,255,255,.2);"></span></div>
+        <a href="/sso-login" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:12px;border:1px solid #2563EB;border-radius:10px;color:#2563EB;font-weight:600;text-decoration:none;background:#fff;box-sizing:border-box;font-size:15px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Log Masuk dengan LoginMe</a>
         <p id="authStatus" class="auth-status">Menyemak status keselamatan</p>
       </article>
     </section>
@@ -77,32 +83,32 @@
 
         <nav class="side-nav" aria-label="Navigasi ThreadsMe">
           <button class="nav-item active" type="button" data-view-target="dashboard">
-            <span aria-hidden="true">R</span>
+            <span aria-hidden="true"><i class="fa-solid fa-gauge-high"></i></span>
             <strong>Ringkasan</strong>
             <small>Papan operasi</small>
           </button>
           <button class="nav-item" type="button" data-view-target="actions">
-            <span aria-hidden="true">T</span>
+            <span aria-hidden="true"><i class="fa-solid fa-list-check"></i></span>
             <strong>Tindakan Saya</strong>
             <small>Auto audit</small>
           </button>
           <button class="nav-item" type="button" data-view-target="story">
-            <span aria-hidden="true">S</span>
+            <span aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
             <strong>Jana Story</strong>
             <small>AI produk</small>
           </button>
           <button class="nav-item" type="button" data-view-target="schedule">
-            <span aria-hidden="true">J</span>
+            <span aria-hidden="true"><i class="fa-solid fa-calendar-days"></i></span>
             <strong>Jadual Threads</strong>
             <small>Kalendar queue</small>
           </button>
           <button class="nav-item" type="button" data-view-target="audit">
-            <span aria-hidden="true">P</span>
+            <span aria-hidden="true"><i class="fa-solid fa-clipboard-check"></i></span>
             <strong>Audit Produk</strong>
             <small>Quality gate</small>
           </button>
           <button class="nav-item" type="button" data-view-target="publisher">
-            <span aria-hidden="true">A</span>
+            <span aria-hidden="true"><i class="fa-solid fa-paper-plane"></i></span>
             <strong>Automasi Live</strong>
             <small>API publisher</small>
           </button>
@@ -117,11 +123,21 @@
           <span>Sistem Dibangunkan Sepenuhnya Oleh</span>
           <strong>Akmal Marvis</strong>
           <span>&copy; <span id="creditYear">2026</span></span>
-          <button id="logoutButton" class="logout-button" type="button" hidden>Log keluar</button>
         </footer>
       </aside>
 
       <main id="mainContent" class="app-shell" tabindex="-1">
+        <header class="app-header" aria-label="Header aplikasi">
+          <nav class="app-header-title" aria-label="Lokasi semasa">
+            <span class="app-header-crumb">ThreadsMe</span>
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+            <strong id="headerViewTitle">Ringkasan</strong>
+          </nav>
+          <div class="app-header-actions">
+            <span class="app-header-user"><i class="fa-solid fa-circle-user" aria-hidden="true"></i><span>Pentadbir</span></span>
+            <button id="logoutButton" class="logout-button" type="button" hidden>Log keluar</button>
+          </div>
+        </header>
         <section class="page-panel active" data-view="dashboard" aria-label="Ringkasan sistem">
           <section class="topbar reveal" aria-label="Ringkasan sistem">
             <div>
@@ -193,36 +209,6 @@
               <button id="runAutoAuditDashboardButton" type="button">Semak auto audit sekarang</button>
               <button id="openActionsButton" type="button">Buka pusat tindakan</button>
             </div>
-          </section>
-
-          <section class="automation-control-panel reveal" aria-label="Kawalan automation autopilot">
-            <div class="automation-control-main">
-              <div class="panel-heading compact-heading">
-                <div>
-                  <p class="eyebrow">Autopilot Control</p>
-                  <h2>Kawalan Automation</h2>
-                  <p id="automationControlDetail">ThreadsMe memantau flow autopilot setiap 60 saat.</p>
-                </div>
-                <span id="automationControlBadge" class="badge ready">Autopilot ON</span>
-              </div>
-              <div class="automation-control-status">
-                <strong id="automationControlStatus">Automation sedang berjalan</strong>
-                <span id="automationControlMeta">Menunggu sync automation</span>
-              </div>
-              <div class="automation-control-actions">
-                <button id="startAutomationButton" type="button">Mula automation</button>
-                <button id="stopAutomationButton" type="button">Henti automation</button>
-              </div>
-            </div>
-            <aside class="automation-log-panel" aria-label="Log automation terkini">
-              <div class="panel-heading compact-heading">
-                <div>
-                  <h2>Log Automatik</h2>
-                  <p>Rekod ringkas flow autopilot, queue, publisher dan slot Threads.</p>
-                </div>
-              </div>
-              <div id="automationControlLogList" class="automation-log-list"></div>
-            </aside>
           </section>
 
           <section class="automation-board reveal" aria-label="Status automasi queue">
@@ -658,24 +644,6 @@
               </div>
             </article>
 
-            <article class="publisher-panel publisher-automation-control">
-              <div class="panel-heading">
-                <div>
-                  <h2>Autopilot ThreadsMe</h2>
-                  <p>Master switch untuk Product Intel, DeepSeek, Quality Gate, queue, extension sync dan publisher.</p>
-                </div>
-                <span id="publisherAutomationBadge" class="badge ready">Autopilot ON</span>
-              </div>
-              <div class="automation-control-status">
-                <strong id="publisherAutomationStatus">Automation sedang berjalan</strong>
-                <span id="publisherAutomationMeta">Menunggu sync automation</span>
-              </div>
-              <div class="automation-control-actions">
-                <button id="publisherStartAutomationButton" type="button">Mula automation</button>
-                <button id="publisherStopAutomationButton" type="button">Henti automation</button>
-              </div>
-            </article>
-
             <article class="publisher-panel extension-panel">
               <div class="panel-heading">
                 <div>
@@ -809,7 +777,7 @@
 
     <script src="./assets/vendor/gsap.min.js?v=1"></script>
     <script src="./assets/vendor/ScrollTrigger.min.js?v=1"></script>
-  <script src="./config.js?v=4"></script>
-  <script src="./app.js?v=38"></script>
+  <script src="./config.js?v=3"></script>
+  <script src="./app.js?v=45"></script>
   </body>
 </html>
